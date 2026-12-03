@@ -1,7 +1,23 @@
 
-import { ShoppingCart } from "lucide-react";
+import { ShoppingCart, Check } from "lucide-react";
+import { useCart } from "../../context/CartContext";
+import { useState } from "react";
 
 function ProductCard({ product }) {
+  const { addToCart } = useCart();
+  const [added, setAdded] = useState(false);
+
+  const handleAddToCart = () => {
+    if (!product.isAvailable) return;
+
+    addToCart(product);
+    setAdded(true);
+
+    setTimeout(() => {
+      setAdded(false);
+    }, 1500);
+  };
+
   return (
     <div className="group bg-white rounded-3xl overflow-hidden border border-gray-100 shadow-sm hover:shadow-xl transition duration-300">
 
@@ -47,11 +63,12 @@ function ProductCard({ product }) {
           </div>
 
           <button
+            onClick={handleAddToCart}
             disabled={!product.isAvailable}
             className="flex items-center gap-2 bg-green-950 text-white px-5 py-3 rounded-full text-sm font-bold hover:bg-yellow-600 transition disabled:opacity-50"
           >
-            <ShoppingCart size={17} />
-            Add
+            {added ? <Check size={17} /> : <ShoppingCart size={17} />}
+            {added ? "Added" : "Add"}
           </button>
         </div>
       </div>
