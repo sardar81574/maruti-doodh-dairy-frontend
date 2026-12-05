@@ -170,12 +170,19 @@ function Login() {
 
         <p className="text-center text-gray-600 mt-6 text-sm">
           Don't have an account?{" "}
-          <Link
+          {/* <Link
             to="/customer/register"
             className="text-green-700 font-semibold hover:underline"
           >
             Register
-          </Link>
+          </Link> */}
+
+          <Link
+  to="/register"
+  className="text-green-700 font-semibold hover:underline"
+>
+  Register
+</Link>
         </p>
 
         <p className="text-center mt-4">
