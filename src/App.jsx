@@ -24,6 +24,7 @@ import MyProfile from "./pages/MyProfile";
 import Notifications from "./pages/customer/Notifications";
 import Wishlist from "./pages/customer/Wishlist";
 import CustomerDashboard from "./pages/customer/CustomerDashboard";
+import TermsOfService from "./pages/TermsOfService";
 
 // ADMIN PAGES
 import AdminLogin from "./pages/AdminLogin";
@@ -208,7 +209,10 @@ function App() {
             </AdminProtectedRoute>
           }
         />
-
+<Route
+  path="/terms"
+  element={<TermsOfService />}
+/>
         {/* FALLBACK */}
         <Route
           path="*"
