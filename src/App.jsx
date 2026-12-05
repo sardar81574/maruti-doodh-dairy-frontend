@@ -12,6 +12,7 @@ import Products from "./pages/Products";
 import About from "./pages/About";
 import Contact from "./pages/Contact";
 import ProductDetails from "./pages/ProductDetails";
+import PrivacyPolicy from "./pages/PrivacyPolicy";
 
 // CUSTOMER PAGES
 import Cart from "./pages/Cart";
@@ -101,24 +102,22 @@ function App() {
       {!isAdminPage && <Navbar />}
 
       <Routes>
-
         {/* PUBLIC PAGES */}
         <Route path="/" element={<Home />} />
-
         <Route path="/products" element={<Products />} />
-
         <Route path="/products/:id" element={<ProductDetails />} />
-
         <Route path="/about" element={<About />} />
-
         <Route path="/contact" element={<Contact />} />
 
+        {/* PRIVACY POLICY */}
+        <Route
+          path="/privacy-policy"
+          element={<PrivacyPolicy />}
+        />
 
         {/* CUSTOMER AUTH */}
         <Route path="/login" element={<Login />} />
-
         <Route path="/register" element={<Register />} />
-
 
         {/* CUSTOMER PROTECTED PAGES */}
         <Route
@@ -184,13 +183,11 @@ function App() {
           }
         />
 
-
         {/* ADMIN LOGIN */}
         <Route
           path="/admin/login"
           element={<AdminLoginRoute />}
         />
-
 
         {/* ADMIN DASHBOARD */}
         <Route
@@ -202,7 +199,6 @@ function App() {
           }
         />
 
-
         {/* ADMIN ORDERS */}
         <Route
           path="/admin/orders"
@@ -213,13 +209,11 @@ function App() {
           }
         />
 
-
         {/* FALLBACK */}
         <Route
           path="*"
           element={<Navigate to="/" replace />}
         />
-
       </Routes>
 
       {!isAdminPage && <Footer />}
