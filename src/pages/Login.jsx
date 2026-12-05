@@ -1,6 +1,8 @@
 
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { GoogleLogin } from "@react-oauth/google";
+
 import API from "../services/api";
 
 function Login() {
@@ -12,7 +14,22 @@ function Login() {
   });
 
   const [loading, setLoading] = useState(false);
+  const [googleLoading, setGoogleLoading] = useState(false);
   const [error, setError] = useState("");
+
+  const saveCustomerSession = (data) => {
+    localStorage.setItem("customerToken", data.token);
+    localStorage.setItem(
+      "customerData",
+      JSON.stringify(data.customer)
+    );
+
+    window.dispatchEvent(
+      new Event("customer-auth-changed")
+    );
+
+    navigate("/");
+  };
 
   const handleChange = (e) => {
     setFormData({
@@ -21,8 +38,10 @@ function Login() {
     });
   };
 
+  // EMAIL AND PASSWORD LOGIN
   const handleSubmit = async (e) => {
     e.preventDefault();
+
     setError("");
     setLoading(true);
 
@@ -32,13 +51,7 @@ function Login() {
         formData
       );
 
-      localStorage.setItem("customerToken", response.data.token);
-      localStorage.setItem(
-        "customerData",
-        JSON.stringify(response.data.customer)
-      );
-
-      navigate("/");
+      saveCustomerSession(response.data);
 
     } catch (err) {
       setError(
@@ -47,6 +60,31 @@ function Login() {
       );
     } finally {
       setLoading(false);
+    }
+  };
+
+  // GOOGLE LOGIN
+  const handleGoogleSuccess = async (credentialResponse) => {
+    setError("");
+    setGoogleLoading(true);
+
+    try {
+      const response = await API.post(
+        "/customer-auth/google",
+        {
+          credential: credentialResponse.credential
+        }
+      );
+
+      saveCustomerSession(response.data);
+
+    } catch (err) {
+      setError(
+        err.response?.data?.message ||
+        "Google login failed. Please try again."
+      );
+    } finally {
+      setGoogleLoading(false);
     }
   };
 
@@ -68,6 +106,7 @@ function Login() {
           </div>
         )}
 
+        {/* EMAIL LOGIN */}
         <form onSubmit={handleSubmit} className="space-y-4">
 
           <input
@@ -92,13 +131,42 @@ function Login() {
 
           <button
             type="submit"
-            disabled={loading}
+            disabled={loading || googleLoading}
             className="w-full bg-green-700 hover:bg-green-800 text-white font-semibold py-3 rounded-lg transition disabled:opacity-60"
           >
             {loading ? "Logging In..." : "Login"}
           </button>
 
         </form>
+
+        {/* DIVIDER */}
+        <div className="flex items-center gap-3 my-6">
+          <div className="flex-1 h-px bg-gray-200" />
+          <span className="text-sm text-gray-400">OR</span>
+          <div className="flex-1 h-px bg-gray-200" />
+        </div>
+
+        {/* GOOGLE LOGIN */}
+        <div className="flex flex-col items-center gap-3">
+
+          {googleLoading ? (
+            <p className="text-sm text-gray-500">
+              Signing in with Google...
+            </p>
+          ) : (
+            <GoogleLogin
+              onSuccess={handleGoogleSuccess}
+              onError={() => {
+                setError("Google login was unsuccessful.");
+              }}
+              text="continue_with"
+              shape="rectangular"
+              theme="outline"
+              width="320"
+            />
+          )}
+
+        </div>
 
         <p className="text-center text-gray-600 mt-6 text-sm">
           Don't have an account?{" "}
@@ -111,7 +179,10 @@ function Login() {
         </p>
 
         <p className="text-center mt-4">
-          <Link to="/" className="text-gray-500 text-sm hover:text-green-700">
+          <Link
+            to="/"
+            className="text-gray-500 text-sm hover:text-green-700"
+          >
             Back to Home
           </Link>
         </p>

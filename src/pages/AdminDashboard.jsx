@@ -21,14 +21,15 @@ import {
   ArrowUpRight,
   CalendarDays,
   Milk,
-  BarChart3,
   Clock3,
   Menu,
   ChevronRight,
   Wallet,
-  Truck,
   Search,
-  Boxes
+  Boxes,
+  Activity,
+  UserCheck,
+  LogIn
 } from "lucide-react";
 import toast from "react-hot-toast";
 import API from "../services/api";
@@ -50,6 +51,22 @@ const currency = (value) =>
     currency: "INR",
     maximumFractionDigits: 0
   }).format(Number(value) || 0);
+
+const formatDateTime = (date) => {
+  if (!date) return "Never";
+
+  const parsedDate = new Date(date);
+
+  if (Number.isNaN(parsedDate.getTime())) return "N/A";
+
+  return parsedDate.toLocaleString("en-IN", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit"
+  });
+};
 
 const statusStyles = {
   PLACED: "bg-blue-50 text-blue-700",
@@ -102,6 +119,13 @@ function AdminDashboard() {
 
     fetchProducts();
     fetchAnalytics();
+
+    // Refresh analytics every 30 seconds
+    const interval = setInterval(() => {
+      fetchAnalytics();
+    }, 30000);
+
+    return () => clearInterval(interval);
   }, []);
 
   // FETCH PRODUCTS
@@ -599,7 +623,7 @@ function AdminDashboard() {
             </div>
           </section>
 
-          {/* OVERVIEW CARDS */}
+          {/* BUSINESS OVERVIEW */}
           <section className="mt-8">
 
             <div className="flex items-center justify-between mb-4">
@@ -708,6 +732,193 @@ function AdminDashboard() {
             </div>
           </section>
 
+          {/* CUSTOMER ACTIVITY ANALYTICS */}
+          <section className="mt-8">
+
+            <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+              <div>
+                <h3 className="font-extrabold text-[#173c2b] text-lg">
+                  Customer Activity
+                </h3>
+
+                <p className="text-xs text-slate-500 mt-1">
+                  Login and website activity overview
+                </p>
+              </div>
+
+              <div className="flex items-center gap-2 text-xs font-semibold text-green-800 bg-green-50 px-3 py-2 rounded-lg">
+                <Activity size={15} />
+                Updates every 30 seconds
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+
+              {/* TOTAL CUSTOMERS */}
+              <div className="bg-white rounded-2xl p-5 border border-[#e9ebdf] shadow-sm">
+                <div className="w-11 h-11 rounded-xl bg-purple-50 text-purple-700 flex items-center justify-center">
+                  <Users size={21} />
+                </div>
+
+                <p className="text-sm text-slate-500 mt-4">
+                  Total Customers
+                </p>
+
+                <h3 className="text-2xl font-extrabold text-[#173c2b] mt-1">
+                  {analyticsLoading ? "..." : analytics?.totalCustomers ?? 0}
+                </h3>
+
+                <p className="text-xs text-slate-400 mt-2">
+                  Registered accounts
+                </p>
+              </div>
+
+              {/* LOGGED IN CUSTOMERS */}
+              <div className="bg-white rounded-2xl p-5 border border-[#e9ebdf] shadow-sm">
+                <div className="w-11 h-11 rounded-xl bg-blue-50 text-blue-700 flex items-center justify-center">
+                  <UserCheck size={21} />
+                </div>
+
+                <p className="text-sm text-slate-500 mt-4">
+                  Customers Logged In
+                </p>
+
+                <h3 className="text-2xl font-extrabold text-[#173c2b] mt-1">
+                  {analyticsLoading ? "..." : analytics?.totalLoggedInCustomers ?? 0}
+                </h3>
+
+                <p className="text-xs text-slate-400 mt-2">
+                  Unique customers
+                </p>
+              </div>
+
+              {/* TOTAL LOGIN EVENTS */}
+              <div className="bg-white rounded-2xl p-5 border border-[#e9ebdf] shadow-sm">
+                <div className="w-11 h-11 rounded-xl bg-amber-50 text-amber-700 flex items-center justify-center">
+                  <LogIn size={21} />
+                </div>
+
+                <p className="text-sm text-slate-500 mt-4">
+                  Total Login Events
+                </p>
+
+                <h3 className="text-2xl font-extrabold text-[#173c2b] mt-1">
+                  {analyticsLoading ? "..." : analytics?.totalLoginEvents ?? 0}
+                </h3>
+
+                <p className="text-xs text-slate-400 mt-2">
+                  Successful logins and registrations
+                </p>
+              </div>
+
+              {/* ACTIVE CUSTOMERS */}
+              <div className="bg-white rounded-2xl p-5 border border-[#e9ebdf] shadow-sm">
+                <div className="flex items-center justify-between">
+                  <div className="w-11 h-11 rounded-xl bg-green-50 text-green-700 flex items-center justify-center">
+                    <Activity size={21} />
+                  </div>
+
+                  <span className="flex items-center gap-1 text-[10px] font-bold text-green-700 bg-green-50 px-2 py-1 rounded-full">
+                    <span className="w-2 h-2 rounded-full bg-green-500" />
+                    LIVE
+                  </span>
+                </div>
+
+                <p className="text-sm text-slate-500 mt-4">
+                  Active Customers
+                </p>
+
+                <h3 className="text-2xl font-extrabold text-[#173c2b] mt-1">
+                  {analyticsLoading ? "..." : analytics?.activeCustomers ?? 0}
+                </h3>
+
+                <p className="text-xs text-slate-400 mt-2">
+                  Active in last 2 minutes
+                </p>
+              </div>
+
+            </div>
+
+            {/* RECENT CUSTOMER LOGINS */}
+            <div className="mt-5 bg-white border border-[#e9ebdf] rounded-2xl p-5 sm:p-6 shadow-sm">
+
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <h3 className="font-extrabold text-[#173c2b] text-lg">
+                    Recent Customer Logins
+                  </h3>
+
+                  <p className="text-xs text-slate-500 mt-1">
+                    Latest 5 customer login records
+                  </p>
+                </div>
+
+                <div className="w-10 h-10 rounded-xl bg-[#edf2e6] text-[#173c2b] flex items-center justify-center">
+                  <Clock3 size={20} />
+                </div>
+              </div>
+
+              {analyticsLoading ? (
+                <p className="text-center py-10 text-slate-400">
+                  Loading customer activity...
+                </p>
+              ) : analytics?.recentLogins?.length > 0 ? (
+
+                <div className="mt-5 space-y-3">
+
+                  {analytics.recentLogins.map((customer) => (
+                    <div
+                      key={customer._id}
+                      className="flex flex-wrap items-center gap-3 p-3 rounded-xl border border-[#edf0e8]"
+                    >
+
+                      <div className="w-11 h-11 shrink-0 rounded-full bg-[#dce9c8] text-[#173c2b] flex items-center justify-center font-bold">
+                        {customer.name?.charAt(0)?.toUpperCase() || "C"}
+                      </div>
+
+                      <div className="flex-1 min-w-0">
+                        <p className="font-bold text-sm text-slate-800 truncate">
+                          {customer.name}
+                        </p>
+
+                        <p className="text-xs text-slate-500 truncate mt-1">
+                          {customer.email}
+                        </p>
+                      </div>
+
+                      <div className="sm:text-right">
+                        <p className="text-xs font-bold text-[#173c2b]">
+                          {customer.loginCount || 0} Logins
+                        </p>
+
+                        <p className="text-[11px] text-slate-500 mt-1">
+                          Last Login: {formatDateTime(customer.lastLoginAt)}
+                        </p>
+
+                        <p className="text-[11px] text-slate-400 mt-1">
+                          Last Active: {formatDateTime(customer.lastActiveAt)}
+                        </p>
+                      </div>
+
+                    </div>
+                  ))}
+
+                </div>
+
+              ) : (
+                <div className="py-10 text-center">
+                  <Users size={35} className="mx-auto text-slate-300" />
+
+                  <p className="text-sm text-slate-500 mt-3">
+                    No customer login activity available yet.
+                  </p>
+                </div>
+              )}
+
+            </div>
+
+          </section>
+
           {/* SALES AND ORDER ANALYTICS */}
           <section className="grid grid-cols-1 2xl:grid-cols-3 gap-5 mt-7">
 
@@ -731,7 +942,6 @@ function AdminDashboard() {
               </div>
 
               <div className="mt-8">
-
                 <div className="flex items-end justify-between gap-2 h-52">
 
                   {chartData.map((item) => {
@@ -744,9 +954,7 @@ function AdminDashboard() {
                         key={item.date}
                         className="flex-1 h-full flex flex-col items-center justify-end gap-3 min-w-0"
                       >
-
                         <div className="w-full flex-1 flex items-end justify-center">
-
                           <div
                             title={`${item.label}: ${currency(item.revenue)}`}
                             className={`w-full max-w-12 rounded-t-xl transition-all duration-500 ${

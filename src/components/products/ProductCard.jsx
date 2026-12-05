@@ -1,6 +1,7 @@
 
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
+
 import {
   ShoppingCart,
   Check,
@@ -13,29 +14,31 @@ import { useCart } from "../../context/CartContext";
 import API from "../../services/api";
 
 function ProductCard({ product }) {
-  const { addToCart } = useCart();
+  const navigate = useNavigate();
+
+  const { addToCart, isLoggedIn } = useCart();
 
   const [added, setAdded] = useState(false);
   const [isWishlisted, setIsWishlisted] = useState(false);
   const [wishlistLoading, setWishlistLoading] = useState(false);
 
   const productId = product._id || product.id;
+
   const customerToken = localStorage.getItem("customerToken");
 
   const unavailable =
     product.isAvailable === false || Number(product.stock) <= 0;
 
-  // Check whether product is already in wishlist
+  // CHECK WISHLIST STATUS
   useEffect(() => {
     const fetchWishlistStatus = async () => {
-      if (!customerToken) return;
+      if (!isLoggedIn || !customerToken) {
+        setIsWishlisted(false);
+        return;
+      }
 
       try {
-        const response = await API.get("/wishlist", {
-          headers: {
-            Authorization: `Bearer ${customerToken}`
-          }
-        });
+        const response = await API.get("/wishlist");
 
         const items = response.data.wishlist || [];
 
@@ -50,14 +53,21 @@ function ProductCard({ product }) {
     };
 
     fetchWishlistStatus();
-  }, [productId, customerToken]);
+  }, [productId, customerToken, isLoggedIn]);
 
-  // Add or remove wishlist item
-  const handleWishlist = async () => {
-    if (!customerToken) {
-      alert("Please login to use your wishlist.");
-      return;
+  // LOGIN PROTECTION
+  const requireLogin = () => {
+    if (!localStorage.getItem("customerToken")) {
+      navigate("/login");
+      return false;
     }
+
+    return true;
+  };
+
+  // ADD OR REMOVE WISHLIST
+  const handleWishlist = async () => {
+    if (!requireLogin()) return;
 
     if (wishlistLoading) return;
 
@@ -65,28 +75,17 @@ function ProductCard({ product }) {
       setWishlistLoading(true);
 
       if (isWishlisted) {
-        await API.delete(`/wishlist/${productId}`, {
-          headers: {
-            Authorization: `Bearer ${customerToken}`
-          }
-        });
+        await API.delete(`/wishlist/${productId}`);
 
         setIsWishlisted(false);
-        window.dispatchEvent(new Event("wishlist-changed"));
       } else {
-        await API.post(
-          `/wishlist/${productId}`,
-          {},
-          {
-            headers: {
-              Authorization: `Bearer ${customerToken}`
-            }
-          }
-        );
+        await API.post(`/wishlist/${productId}`, {});
 
         setIsWishlisted(true);
-        window.dispatchEvent(new Event("wishlist-changed"));
       }
+
+      window.dispatchEvent(new Event("wishlist-changed"));
+
     } catch (error) {
       alert(
         error.response?.data?.message ||
@@ -97,11 +96,14 @@ function ProductCard({ product }) {
     }
   };
 
-  // Add to cart
+  // ADD TO CART
   const handleAddToCart = () => {
+    if (!requireLogin()) return;
+
     if (unavailable) return;
 
     addToCart(product);
+
     setAdded(true);
 
     setTimeout(() => {
@@ -112,7 +114,7 @@ function ProductCard({ product }) {
   return (
     <div className="group relative bg-white rounded-[28px] overflow-hidden border border-[#e9e8dc] shadow-sm hover:shadow-2xl hover:-translate-y-1 transition-all duration-500">
 
-      {/* Product Image */}
+      {/* PRODUCT IMAGE */}
       <div className="relative overflow-hidden bg-[#f5f1e5]">
 
         <Link
@@ -129,12 +131,12 @@ function ProductCard({ product }) {
           />
         </Link>
 
-        {/* Category */}
+        {/* CATEGORY */}
         <span className="absolute top-4 left-4 bg-white/95 backdrop-blur-sm text-green-950 text-[10px] font-extrabold uppercase tracking-widest px-4 py-2 rounded-full shadow-sm">
           {product.category}
         </span>
 
-        {/* Wishlist Button */}
+        {/* WISHLIST */}
         <button
           type="button"
           onClick={handleWishlist}
@@ -156,7 +158,7 @@ function ProductCard({ product }) {
           />
         </button>
 
-        {/* Unavailable Overlay */}
+        {/* OUT OF STOCK */}
         {unavailable && (
           <div className="absolute inset-0 bg-black/45 flex items-center justify-center pointer-events-none">
             <span className="bg-white text-red-600 px-5 py-2 rounded-full text-xs font-bold tracking-wide">
@@ -165,7 +167,7 @@ function ProductCard({ product }) {
           </div>
         )}
 
-        {/* Quick Details */}
+        {/* QUICK DETAILS */}
         <Link
           to={`/products/${productId}`}
           className="absolute bottom-4 right-4 bg-white text-green-950 w-10 h-10 rounded-full flex items-center justify-center shadow-lg opacity-0 translate-y-3 group-hover:opacity-100 group-hover:translate-y-0 transition-all duration-300"
@@ -175,7 +177,7 @@ function ProductCard({ product }) {
         </Link>
       </div>
 
-      {/* Product Information */}
+      {/* PRODUCT INFORMATION */}
       <div className="p-5 sm:p-6">
 
         <div className="flex items-center gap-1 text-yellow-600 mb-2">
@@ -196,7 +198,7 @@ function ProductCard({ product }) {
             "Fresh and quality dairy product, delivered with care."}
         </p>
 
-        {/* Price and Stock */}
+        {/* PRICE AND STOCK */}
         <div className="flex items-end justify-between mt-5 pt-4 border-t border-gray-100">
 
           <div>
@@ -222,13 +224,11 @@ function ProductCard({ product }) {
                 : "bg-green-50 text-green-700"
             }`}
           >
-            {unavailable
-              ? "Unavailable"
-              : "In Stock"}
+            {unavailable ? "Unavailable" : "In Stock"}
           </span>
         </div>
 
-        {/* Action Buttons */}
+        {/* ACTION BUTTONS */}
         <div className="flex gap-3 mt-5">
 
           <Link

@@ -1,5 +1,6 @@
 
 import { useState, useEffect, useCallback } from "react";
+
 import {
   Link,
   NavLink,
@@ -27,6 +28,7 @@ import {
 } from "lucide-react";
 
 import { io } from "socket.io-client";
+
 import { useCart } from "../../context/CartContext";
 import API from "../../services/api";
 
@@ -50,7 +52,27 @@ function Navbar() {
     { name: "Contact", path: "/contact", icon: Phone }
   ];
 
-  // Fetch notification count
+  // LOAD CUSTOMER DATA
+  const loadCustomer = useCallback(() => {
+    const token = localStorage.getItem("customerToken");
+    const savedCustomer = localStorage.getItem("customerData");
+
+    if (token && savedCustomer) {
+      try {
+        setCustomer(JSON.parse(savedCustomer));
+      } catch {
+        setCustomer(null);
+        setUnreadCount(0);
+        setWishlistCount(0);
+      }
+    } else {
+      setCustomer(null);
+      setUnreadCount(0);
+      setWishlistCount(0);
+    }
+  }, []);
+
+  // FETCH NOTIFICATIONS
   const fetchUnreadNotifications = useCallback(async () => {
     const token = localStorage.getItem("customerToken");
 
@@ -60,19 +82,18 @@ function Navbar() {
     }
 
     try {
-      const response = await API.get("/notifications", {
-        headers: {
-          Authorization: `Bearer ${token}`
-        }
-      });
+      const response = await API.get("/notifications");
 
       setUnreadCount(response.data.unreadCount || 0);
     } catch (error) {
-      console.error("Notification Count Error:", error);
+      console.error(
+        "Notification Count Error:",
+        error.response?.data?.message || error.message
+      );
     }
   }, []);
 
-  // Fetch wishlist count
+  // FETCH WISHLIST
   const fetchWishlistCount = useCallback(async () => {
     const token = localStorage.getItem("customerToken");
 
@@ -82,78 +103,100 @@ function Navbar() {
     }
 
     try {
-      const response = await API.get("/wishlist", {
-        headers: {
-          Authorization: `Bearer ${token}`
-        }
-      });
+      const response = await API.get("/wishlist");
 
       setWishlistCount(
         (response.data.wishlist || []).length
       );
     } catch (error) {
-      console.error("Wishlist Count Error:", error);
+      console.error(
+        "Wishlist Count Error:",
+        error.response?.data?.message || error.message
+      );
     }
   }, []);
 
-  // Load customer authentication
+  // AUTHENTICATION LISTENER
   useEffect(() => {
-    const loadCustomer = () => {
-      const token = localStorage.getItem("customerToken");
-      const savedCustomer = localStorage.getItem("customerData");
-
-      if (token && savedCustomer) {
-        try {
-          setCustomer(JSON.parse(savedCustomer));
-          fetchUnreadNotifications();
-          fetchWishlistCount();
-        } catch {
-          setCustomer(null);
-          setUnreadCount(0);
-          setWishlistCount(0);
-        }
-      } else {
-        setCustomer(null);
-        setUnreadCount(0);
-        setWishlistCount(0);
-      }
+    const handleAuthChange = () => {
+      loadCustomer();
     };
 
     loadCustomer();
 
-    window.addEventListener("storage", loadCustomer);
-    window.addEventListener("customer-auth-changed", loadCustomer);
+    window.addEventListener(
+      "customer-auth-changed",
+      handleAuthChange
+    );
+
+    window.addEventListener(
+      "storage",
+      handleAuthChange
+    );
 
     return () => {
-      window.removeEventListener("storage", loadCustomer);
-      window.removeEventListener("customer-auth-changed", loadCustomer);
+      window.removeEventListener(
+        "customer-auth-changed",
+        handleAuthChange
+      );
+
+      window.removeEventListener(
+        "storage",
+        handleAuthChange
+      );
     };
-  }, [fetchUnreadNotifications, fetchWishlistCount]);
+  }, [loadCustomer]);
 
-  // Refresh wishlist count
-  useEffect(() => {
-    if (customer) {
-      fetchWishlistCount();
-    }
-  }, [location.pathname, customer, fetchWishlistCount]);
-
-  useEffect(() => {
-    const handleWishlistChange = () => {
-      fetchWishlistCount();
-    };
-
-    window.addEventListener("wishlist-changed", handleWishlistChange);
-
-    return () => {
-      window.removeEventListener("wishlist-changed", handleWishlistChange);
-    };
-  }, [fetchWishlistCount]);
-
-  // Real-time notifications using Socket.IO
+  // FETCH CUSTOMER DATA
   useEffect(() => {
     const token = localStorage.getItem("customerToken");
 
-    if (!token || !customer) return;
+    if (!customer || !token) {
+      setUnreadCount(0);
+      setWishlistCount(0);
+      return;
+    }
+
+    fetchUnreadNotifications();
+    fetchWishlistCount();
+
+  }, [
+    customer,
+    location.pathname,
+    fetchUnreadNotifications,
+    fetchWishlistCount
+  ]);
+
+  // WISHLIST UPDATE LISTENER
+  useEffect(() => {
+    const handleWishlistChange = () => {
+      if (localStorage.getItem("customerToken")) {
+        fetchWishlistCount();
+      } else {
+        setWishlistCount(0);
+      }
+    };
+
+    window.addEventListener(
+      "wishlist-changed",
+      handleWishlistChange
+    );
+
+    return () => {
+      window.removeEventListener(
+        "wishlist-changed",
+        handleWishlistChange
+      );
+    };
+  }, [fetchWishlistCount]);
+
+  // REAL-TIME NOTIFICATIONS
+  useEffect(() => {
+    const token = localStorage.getItem("customerToken");
+
+    if (!customer || !token) {
+      return;
+    }
 
     const socketURL = (
       import.meta.env.VITE_API_URL ||
@@ -161,19 +204,36 @@ function Navbar() {
     ).replace(/\/api\/?$/, "");
 
     const socket = io(socketURL, {
-      auth: { token }
+      auth: { token },
+      reconnection: true,
+      reconnectionAttempts: 5,
+      reconnectionDelay: 1000
+    });
+
+    socket.on("connect", () => {
+      console.log("Notification socket connected");
+    });
+
+    socket.on("connect_error", (error) => {
+      console.error(
+        "Notification Socket Error:",
+        error.message
+      );
     });
 
     socket.on("new-notification", (notification) => {
       if (!notification.isRead) {
-        setUnreadCount(previous => previous + 1);
+        setUnreadCount((previous) => previous + 1);
       }
     });
 
-    return () => socket.disconnect();
+    return () => {
+      socket.removeAllListeners();
+      socket.disconnect();
+    };
   }, [customer]);
 
-  // Close menus after navigation
+  // CLOSE MENUS
   useEffect(() => {
     setMenuOpen(false);
     setAccountOpen(false);
@@ -184,28 +244,53 @@ function Navbar() {
     setAccountOpen(false);
   };
 
-  // Logout
-  const handleLogout = () => {
-    localStorage.removeItem("customerToken");
-    localStorage.removeItem("customerData");
+  // LOGOUT
+  const handleLogout = async () => {
+    try {
+      await API.post("/customer-auth/logout");
+    } catch (error) {
+      console.error("Logout API Error:", error);
+    } finally {
+      localStorage.removeItem("customerToken");
+      localStorage.removeItem("customerData");
 
-    setCustomer(null);
-    setUnreadCount(0);
-    setWishlistCount(0);
+      setCustomer(null);
+      setUnreadCount(0);
+      setWishlistCount(0);
 
-    closeMenu();
+      closeMenu();
 
-    window.dispatchEvent(new Event("customer-auth-changed"));
+      window.dispatchEvent(
+        new Event("customer-auth-changed")
+      );
 
-    navigate("/");
+      navigate("/");
+    }
   };
 
-  // Reusable count badge
-  const CountBadge = ({ count, color = "bg-red-600" }) => {
+  // LOGIN REQUIRED
+  const handleProtectedNavigation = (path) => {
+    closeMenu();
+
+    if (!localStorage.getItem("customerToken")) {
+      navigate("/login");
+      return;
+    }
+
+    navigate(path);
+  };
+
+  // COUNT BADGE
+  const CountBadge = ({
+    count,
+    color = "bg-red-600"
+  }) => {
     if (!count || count <= 0) return null;
 
     return (
-      <span className={`absolute -top-1 -right-1 min-w-5 h-5 px-1 ${color} text-white text-[10px] font-black rounded-full flex items-center justify-center border-2 border-[#fffdf5]`}>
+      <span
+        className={`absolute -top-1 -right-1 min-w-5 h-5 px-1 ${color} text-white text-[10px] font-black rounded-full flex items-center justify-center border-2 border-[#fffdf5]`}
+      >
         {count > 99 ? "99+" : count}
       </span>
     );
@@ -214,7 +299,7 @@ function Navbar() {
   return (
     <header className="sticky top-0 z-50 w-full">
 
-      {/* Announcement Bar */}
+      {/* ANNOUNCEMENT BAR */}
       <div className="hidden sm:block bg-green-950 text-white">
         <div className="max-w-7xl mx-auto px-6 py-2.5 flex items-center justify-between gap-4">
 
@@ -230,14 +315,14 @@ function Navbar() {
         </div>
       </div>
 
-      {/* Main Navbar */}
+      {/* MAIN NAVBAR */}
       <nav className="relative bg-[#fffdf5]/95 backdrop-blur-xl border-b border-green-100 shadow-sm">
 
         <div className="max-w-7xl mx-auto px-3 sm:px-5 lg:px-8">
 
           <div className="min-h-[72px] sm:min-h-[82px] flex items-center justify-between gap-3">
 
-            {/* Logo */}
+            {/* LOGO */}
             <Link
               to="/"
               onClick={closeMenu}
@@ -250,7 +335,9 @@ function Navbar() {
               <div>
                 <h1 className="text-lg sm:text-2xl font-black tracking-tight text-green-950 leading-tight">
                   MARUTI
-                  <span className="text-yellow-600"> DAIRY</span>
+                  <span className="text-yellow-600">
+                    {" "}DAIRY
+                  </span>
                 </h1>
 
                 <p className="hidden sm:block text-[9px] tracking-[3px] text-gray-500 font-bold mt-1">
@@ -259,9 +346,9 @@ function Navbar() {
               </div>
             </Link>
 
-            {/* Desktop Navigation */}
+            {/* DESKTOP NAVIGATION */}
             <div className="hidden lg:flex items-center gap-1">
-              {navLinks.map(link => {
+              {navLinks.map((link) => {
                 const Icon = link.icon;
 
                 return (
@@ -284,14 +371,15 @@ function Navbar() {
               })}
             </div>
 
-            {/* Right Actions */}
+            {/* RIGHT ACTIONS */}
             <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
 
-              {/* Desktop Account */}
+              {/* CUSTOMER ACCOUNT */}
               {customer ? (
                 <div className="relative hidden md:block">
 
                   <button
+                    type="button"
                     onClick={() => setAccountOpen(!accountOpen)}
                     className="flex items-center gap-2 px-2 sm:px-3 py-2 rounded-full border border-green-200 bg-white hover:bg-green-50 transition"
                   >
@@ -311,7 +399,9 @@ function Navbar() {
 
                     <ChevronDown
                       size={15}
-                      className={`transition-transform ${accountOpen ? "rotate-180" : ""}`}
+                      className={`transition-transform ${
+                        accountOpen ? "rotate-180" : ""
+                      }`}
                     />
                   </button>
 
@@ -355,10 +445,12 @@ function Navbar() {
                         My Orders
                       </Link>
 
-                      <Link
-                        to="/customer/wishlist"
-                        onClick={closeMenu}
-                        className="flex items-center justify-between p-3 rounded-xl hover:bg-red-50 text-sm font-semibold"
+                      <button
+                        type="button"
+                        onClick={() =>
+                          handleProtectedNavigation("/customer/wishlist")
+                        }
+                        className="w-full flex items-center justify-between p-3 rounded-xl hover:bg-red-50 text-sm font-semibold"
                       >
                         <span className="flex items-center gap-3">
                           <Heart size={18} className="text-red-500" />
@@ -370,7 +462,7 @@ function Navbar() {
                             {wishlistCount}
                           </span>
                         )}
-                      </Link>
+                      </button>
 
                       <Link
                         to="/customer/notifications"
@@ -392,6 +484,7 @@ function Navbar() {
                       <div className="border-t my-2" />
 
                       <button
+                        type="button"
                         onClick={handleLogout}
                         className="w-full flex items-center gap-3 p-3 rounded-xl text-red-600 hover:bg-red-50 text-sm font-semibold"
                       >
@@ -404,27 +497,33 @@ function Navbar() {
                 </div>
               ) : (
                 <div className="hidden md:flex items-center gap-2">
+
                   <Link
-                    to="/customer/login"
+                    to="/login"
+                    onClick={closeMenu}
                     className="text-sm font-bold text-green-950 hover:text-yellow-700 px-2"
                   >
                     Login
                   </Link>
 
                   <Link
-                    to="/customer/register"
+                    to="/register"
+                    onClick={closeMenu}
                     className="bg-green-950 text-white px-4 py-2.5 rounded-full text-sm font-bold hover:bg-yellow-600 transition"
                   >
                     Register
                   </Link>
+
                 </div>
               )}
 
-              {/* Wishlist */}
+              {/* WISHLIST */}
               {customer && (
-                <Link
-                  to="/customer/wishlist"
-                  onClick={closeMenu}
+                <button
+                  type="button"
+                  onClick={() =>
+                    handleProtectedNavigation("/customer/wishlist")
+                  }
                   aria-label="My Wishlist"
                   className="relative w-10 h-10 sm:w-11 sm:h-11 flex items-center justify-center rounded-full bg-red-50 text-red-500 hover:bg-red-500 hover:text-white transition-all duration-300"
                 >
@@ -433,35 +532,40 @@ function Navbar() {
                     fill={wishlistCount > 0 ? "currentColor" : "none"}
                   />
                   <CountBadge count={wishlistCount} />
-                </Link>
+                </button>
               )}
 
-              {/* Notifications */}
+              {/* NOTIFICATIONS */}
               {customer && (
-                <Link
-                  to="/customer/notifications"
-                  onClick={closeMenu}
+                <button
+                  type="button"
+                  onClick={() =>
+                    handleProtectedNavigation("/customer/notifications")
+                  }
                   aria-label="Notifications"
                   className="relative w-10 h-10 sm:w-11 sm:h-11 flex items-center justify-center rounded-full bg-green-50 text-green-950 hover:bg-green-950 hover:text-white transition-all duration-300"
                 >
                   <Bell size={20} />
                   <CountBadge count={unreadCount} />
-                </Link>
+                </button>
               )}
 
-              {/* Cart */}
-              <Link
-                to="/cart"
-                onClick={closeMenu}
+              {/* CART */}
+              <button
+                type="button"
+                onClick={() =>
+                  handleProtectedNavigation("/cart")
+                }
                 aria-label="Shopping Cart"
                 className="relative w-10 h-10 sm:w-11 sm:h-11 flex items-center justify-center rounded-full bg-green-950 text-white hover:bg-yellow-600 transition-all duration-300"
               >
                 <ShoppingCart size={20} />
                 <CountBadge count={cartCount} />
-              </Link>
+              </button>
 
-              {/* Mobile Menu Button */}
+              {/* MOBILE MENU BUTTON */}
               <button
+                type="button"
                 onClick={() => {
                   setMenuOpen(!menuOpen);
                   setAccountOpen(false);
@@ -477,13 +581,13 @@ function Navbar() {
           </div>
         </div>
 
-        {/* Mobile / Tablet Menu */}
+        {/* MOBILE / TABLET MENU */}
         {menuOpen && (
           <div className="lg:hidden absolute left-0 right-0 top-full bg-[#fffdf5] border-t border-green-100 shadow-2xl max-h-[calc(100dvh-72px)] overflow-y-auto">
 
             <div className="max-w-7xl mx-auto px-4 sm:px-6 py-5">
 
-              {/* Customer Info */}
+              {/* CUSTOMER INFO */}
               {customer && (
                 <div className="flex items-center gap-3 p-4 rounded-2xl bg-green-950 text-white mb-5">
                   <div className="w-11 h-11 rounded-full bg-white/10 flex items-center justify-center">
@@ -502,9 +606,9 @@ function Navbar() {
                 </div>
               )}
 
-              {/* Main Navigation */}
+              {/* MAIN NAVIGATION */}
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-3">
-                {navLinks.map(link => {
+                {navLinks.map((link) => {
                   const Icon = link.icon;
 
                   return (
@@ -528,7 +632,7 @@ function Navbar() {
                 })}
               </div>
 
-              {/* Customer Links */}
+              {/* CUSTOMER LINKS */}
               <div className="mt-5 pt-5 border-t border-green-100">
 
                 {customer ? (
@@ -561,10 +665,12 @@ function Navbar() {
                       My Orders
                     </Link>
 
-                    <Link
-                      to="/customer/wishlist"
-                      onClick={closeMenu}
-                      className="flex items-center gap-3 p-3 rounded-xl text-red-600 hover:bg-red-50 font-semibold"
+                    <button
+                      type="button"
+                      onClick={() =>
+                        handleProtectedNavigation("/customer/wishlist")
+                      }
+                      className="flex items-center gap-3 p-3 rounded-xl text-red-600 hover:bg-red-50 font-semibold text-left"
                     >
                       <Heart size={19} />
                       My Wishlist
@@ -574,12 +680,14 @@ function Navbar() {
                           {wishlistCount}
                         </span>
                       )}
-                    </Link>
+                    </button>
 
-                    <Link
-                      to="/customer/notifications"
-                      onClick={closeMenu}
-                      className="flex items-center gap-3 p-3 rounded-xl text-green-950 hover:bg-green-50 font-semibold"
+                    <button
+                      type="button"
+                      onClick={() =>
+                        handleProtectedNavigation("/customer/notifications")
+                      }
+                      className="flex items-center gap-3 p-3 rounded-xl text-green-950 hover:bg-green-50 font-semibold text-left"
                     >
                       <Bell size={19} />
                       Notifications
@@ -589,9 +697,10 @@ function Navbar() {
                           {unreadCount > 99 ? "99+" : unreadCount}
                         </span>
                       )}
-                    </Link>
+                    </button>
 
                     <button
+                      type="button"
                       onClick={handleLogout}
                       className="flex items-center gap-3 p-3 rounded-xl text-red-600 hover:bg-red-50 font-semibold text-left"
                     >
@@ -602,8 +711,9 @@ function Navbar() {
                   </div>
                 ) : (
                   <div className="grid grid-cols-2 gap-3">
+
                     <Link
-                      to="/customer/login"
+                      to="/login"
                       onClick={closeMenu}
                       className="text-center p-3 rounded-xl border border-green-200 text-green-950 font-bold"
                     >
@@ -611,17 +721,18 @@ function Navbar() {
                     </Link>
 
                     <Link
-                      to="/customer/register"
+                      to="/register"
                       onClick={closeMenu}
                       className="text-center p-3 rounded-xl bg-green-950 text-white font-bold"
                     >
                       Create Account
                     </Link>
+
                   </div>
                 )}
               </div>
 
-              {/* Footer */}
+              {/* FOOTER */}
               <div className="mt-5 pt-4 border-t border-green-100 text-center">
                 <p className="flex items-center justify-center gap-2 text-xs text-gray-400 tracking-wide">
                   <Sparkles size={13} className="text-yellow-500" />
