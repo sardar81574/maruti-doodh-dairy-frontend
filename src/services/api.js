@@ -15,19 +15,87 @@ const API = axios.create({
 
 let refreshPromise = null;
 
-// Add correct token according to API route
+// GET API path
+const getRequestPath = (config) => {
+  return (config.url || "").split("?")[0];
+};
+
+// Check whether request requires ADMIN token
+const isAdminRequest = (config) => {
+  const path = getRequestPath(config);
+  const method = (config.method || "get").toUpperCase();
+
+  // Admin dashboard and admin authentication routes
+  if (path.startsWith("/admin")) {
+    return true;
+  }
+
+  // Admin: all orders list
+  if (path === "/orders" && method === "GET") {
+    return true;
+  }
+
+  // Admin: order analytics
+  if (
+    path === "/orders/analytics" &&
+    method === "GET"
+  ) {
+    return true;
+  }
+
+  // Admin: update order status
+  if (
+    /^\/orders\/[^/]+\/status$/.test(path) &&
+    method === "PATCH"
+  ) {
+    return true;
+  }
+
+  // Admin: delete order
+  if (
+    /^\/orders\/[^/]+$/.test(path) &&
+    method === "DELETE"
+  ) {
+    return true;
+  }
+
+  // Admin: add, update or delete products
+  if (
+    /^\/products(?:\/[^/]+)?$/.test(path) &&
+    ["POST", "PUT", "PATCH", "DELETE"].includes(method)
+  ) {
+    return true;
+  }
+
+  return false;
+};
+
+// Public product GET requests do not need a token
+const isPublicProductRequest = (config) => {
+  const path = getRequestPath(config);
+  const method = (config.method || "get").toUpperCase();
+
+  return (
+    method === "GET" &&
+    /^\/products(?:\/[^/]+)?$/.test(path)
+  );
+};
+
+// REQUEST INTERCEPTOR
 API.interceptors.request.use(
   (config) => {
-    const requestURL = config.url || "";
+    const isAdmin = isAdminRequest(config);
+    const isPublicProduct = isPublicProductRequest(config);
 
-    const isAdminRoute =
-      requestURL.startsWith("/admin") ||
-      requestURL.startsWith("/orders/analytics") ||
-      requestURL.startsWith("/orders/");
+    let token = null;
 
-    const token = isAdminRoute
-      ? localStorage.getItem("adminToken")
-      : localStorage.getItem("customerToken");
+    if (isAdmin) {
+      token = localStorage.getItem("adminToken");
+    } else if (!isPublicProduct) {
+      token = localStorage.getItem("customerToken");
+    }
+
+    config.headers = config.headers || {};
 
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
@@ -40,7 +108,8 @@ API.interceptors.request.use(
   (error) => Promise.reject(error)
 );
 
-// Automatically refresh expired customer access token
+// RESPONSE INTERCEPTOR
+// Automatically refresh expired CUSTOMER access token
 API.interceptors.response.use(
   (response) => response,
 
@@ -51,12 +120,11 @@ API.interceptors.response.use(
       return Promise.reject(error);
     }
 
-    const requestURL = originalRequest.url || "";
+    const status = error.response.status;
 
-    const isAdminRoute =
-      requestURL.startsWith("/admin") ||
-      requestURL.startsWith("/orders/analytics") ||
-      requestURL.startsWith("/orders/");
+    const isAdmin = isAdminRequest(originalRequest);
+
+    const requestURL = getRequestPath(originalRequest);
 
     const excludedRoutes = [
       "/customer-auth/login",
@@ -70,9 +138,11 @@ API.interceptors.response.use(
       requestURL.includes(route)
     );
 
+    // Never refresh admin or public product requests
     if (
-      isAdminRoute ||
-      error.response.status !== 401 ||
+      isAdmin ||
+      isPublicProductRequest(originalRequest) ||
+      status !== 401 ||
       originalRequest._retry ||
       isExcluded ||
       !localStorage.getItem("customerToken")
@@ -110,6 +180,9 @@ API.interceptors.response.use(
 
       const newToken = await refreshPromise;
 
+      originalRequest.headers =
+        originalRequest.headers || {};
+
       originalRequest.headers.Authorization =
         `Bearer ${newToken}`;
 
@@ -118,6 +191,10 @@ API.interceptors.response.use(
     } catch (refreshError) {
       localStorage.removeItem("customerToken");
       localStorage.removeItem("customerData");
+
+      window.dispatchEvent(
+        new Event("customer-auth-changed")
+      );
 
       return Promise.reject(refreshError);
     }
